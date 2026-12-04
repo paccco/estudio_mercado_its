@@ -6,6 +6,7 @@ on:
     paths:
       - "scrapper/**"
       - ".github/workflows/ci-cd-scrapper.yml"
+  workflow_dispatch:
 
 env:
   REGISTRY: ghcr.io
