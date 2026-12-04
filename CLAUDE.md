@@ -45,8 +45,9 @@ APP_ENV=dev TEST_MODE=1 python src/main.py
 pip install -r scripts/requirements.txt
 ENV=dev S3_BUCKET=pipeline-scrapping-linkedin-dev MOTHERDUCK_DB=db_dev python scripts/sync_bronze.py
 
-# Tests (cuando existan)
-pytest -q
+# Tests (incluye tests/hooks/, que cubren los hooks de .claude/)
+python3 -m venv venv && venv/bin/pip install -q pytest
+venv/bin/pytest -q tests
 ```
 
 ## Subagentes

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-GATE = Path(__file__).with_name("pi_gate.py")
+GATE = Path(__file__).resolve().parents[2] / ".claude" / "hooks" / "pi_gate.py"
 
 
 def correr(tool, agent_type=None, **entrada):
@@ -32,6 +32,23 @@ REMOTOS = [
     "ansible pi -a uptime",
     "cat ~/.ssh/config",
     "ls /home/pacc/.ssh",
+    # formas indirectas de lanzar el programa
+    's""sh pi uptime',
+    "'ssh' pi uptime",
+    'bash -c "ssh pi uptime"',
+    "sh -c 'ls && ssh pi uptime'",
+    "echo $(ssh pi uptime)",
+    'echo "$(ssh pi uptime)"',
+    "echo `ssh pi uptime`",
+    "timeout 10 ssh pi uptime",
+    "sudo ssh pi uptime",
+    "env GIT_X=1 ssh pi uptime",
+    "FOO=1 ssh pi uptime",
+    "echo pi | xargs ssh",
+    "(ssh pi uptime)",
+    "true || ssh pi uptime",
+    "ssh-keygen -y -f id",
+    "ssh pi 'uptime",  # comillas sin cerrar: regla amplia
 ]
 
 
@@ -54,6 +71,12 @@ def test_pi_operator_pasa_el_gate(comando):
     "grep -r sshd_config docs",  # contiene 'ssh' pero no es el programa
     "python scripts/sync_bronze.py",
     "docker ps",
+    # el texto menciona ssh, pero el programa que se ejecuta es otro
+    'git commit -m "pi-operator: solo ssh pi con comandos de lectura"',
+    "git log --grep ssh",
+    "grep -c 'ssh pi uptime' fichero.log",
+    "echo ssh pi uptime",
+    'gh pr create --title "acceso ssh a la Pi" --body-file pr.md',
 ])
 def test_comandos_normales_no_se_bloquean(comando):
     assert correr("Bash", None, command=comando)[0] == 0

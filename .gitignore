@@ -1,4 +1,5 @@
 __pycache__
 *.pyc
 scraps/
-.env
+.envvenv/
+.pytest_cache/

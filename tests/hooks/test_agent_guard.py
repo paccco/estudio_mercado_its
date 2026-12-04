@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-GUARD = Path(__file__).with_name("agent_guard.py")
-RAIZ = GUARD.parents[2]
+RAIZ = Path(__file__).resolve().parents[2]
+GUARD = RAIZ / ".claude" / "hooks" / "agent_guard.py"
 
 
 def correr(perfil, tool, **entrada):
@@ -201,3 +201,13 @@ def test_todos_pueden_entregar_su_informe(perfil):
 @pytest.mark.parametrize("perfil", ["explorer", "pr-reviewer", "tester"])
 def test_otros_perfiles_sin_ssh(perfil):
     assert bash(perfil, "ssh pi docker ps") == 2
+
+
+def test_allow_de_settings_coherente_con_el_guard():
+    """Cada regla allow de 'ssh pi' es un comando exacto (sin comodín) que el guard de pi-operator acepta."""
+    ajustes = json.loads((RAIZ / ".claude" / "settings.json").read_text())
+    reglas = [r[len("Bash("):-1] for r in ajustes["permissions"]["allow"] if r.startswith("Bash(ssh")]
+    assert reglas
+    for comando in reglas:
+        assert not comando.endswith(":*") and "*" not in comando, comando
+        assert bash("pi-operator", comando) == 0, comando
