@@ -51,5 +51,26 @@ def test_no_hace_nada_en_otros_casos(ev):
     assert correr(ev) == (0, "")
 
 
-def test_entrada_invalida_no_rompe():
-    assert correr("no es json") == (0, "")
+@pytest.mark.parametrize("entrada", [
+    "no es json", "[]", "null", "5", '"texto"',
+    json.dumps({"tool_name": "Bash", "tool_input": "gh pr create"}),
+    json.dumps({"tool_name": "Bash", "tool_input": {"command": 5}}),
+    json.dumps({"tool_name": "Bash", "tool_input": {"command": ""}, "tool_response": {"stdout": URL}}),
+    json.dumps({"tool_name": "Bash", "tool_input": {"command": "gh pr create"}}),
+    json.dumps({"tool_name": "Bash", "tool_input": {"command": "gh pr create"}, "tool_response": None}),
+    json.dumps({"tool_name": "Bash", "tool_input": {"command": "gh pr create"}, "tool_response": [URL]}),
+])
+def test_entrada_inesperada_no_rompe(entrada):
+    assert correr(entrada) == (0, "")
+
+
+def test_ignora_url_en_stderr():
+    """gh pr create con PR ya existente: la URL vieja va en stderr y no es un PR nuevo."""
+    ev = evento("gh pr create --fill", {"stdout": "", "stderr": "a pull request already exists: " + URL})
+    assert correr(ev) == (0, "")
+
+
+def test_varias_urls_toma_la_ultima():
+    otra = "https://github.com/paccco/estudio_mercado_its/pull/12"
+    code, out = correr(evento("gh pr create --fill", {"stdout": URL + "\n" + otra}))
+    assert "#12" in json.loads(out)["hookSpecificOutput"]["additionalContext"]

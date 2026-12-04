@@ -6,7 +6,9 @@ Un hook no puede lanzar un subagente por sí mismo: lo que hace es devolver
 después del comando, con la instrucción de delegar en el subagente pr-reviewer.
 
 Solo actúa si el comando contiene `gh pr create` y la salida trae la URL del PR
-creado (si gh falla, no hay URL y no se pide nada). Nunca bloquea: sale con 0.
+creado (si gh falla, no hay URL y no se pide nada). Nunca bloquea: sale con 0
+también ante entradas inesperadas. `gh pr create --web` no se detecta (imprime una
+URL /compare/, no /pull/N).
 """
 import json
 import re
@@ -21,10 +23,10 @@ def _texto_salida(respuesta):
     if isinstance(respuesta, str):
         return respuesta
     if isinstance(respuesta, dict):
+        # stderr queda fuera: "a pull request already exists: <url>" no es un PR nuevo.
         partes = [respuesta.get(k) for k in ("stdout", "output", "result")]
-        partes = [p for p in partes if isinstance(p, str)]
-        return "\n".join(partes) if partes else json.dumps(respuesta)
-    return json.dumps(respuesta)
+        return "\n".join(p for p in partes if isinstance(p, str))
+    return ""
 
 
 def main():
@@ -32,10 +34,11 @@ def main():
         evento = json.load(sys.stdin)
     except (json.JSONDecodeError, ValueError):
         return 0
-    if evento.get("tool_name") != "Bash":
+    if not isinstance(evento, dict) or evento.get("tool_name") != "Bash":
         return 0
-    comando = (evento.get("tool_input") or {}).get("command") or ""
-    if not CREAR_PR.search(comando):
+    entrada = evento.get("tool_input")
+    comando = entrada.get("command") if isinstance(entrada, dict) else None
+    if not isinstance(comando, str) or not CREAR_PR.search(comando):
         return 0
     urls = URL_PR.findall(_texto_salida(evento.get("tool_response")))
     if not urls:
