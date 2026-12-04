@@ -79,7 +79,46 @@ REMOTOS = [
     "source /dev/stdin <<'EOF'\necho $(ssh pi uptime)\nEOF",
     "cat <<EOF | ssh pi 'cat > f'\nhola\nEOF",
     "cat <<EOF && ssh pi uptime\nhola\nEOF",
+    # cuarta revisión: comillas ANSI-C, comodines y ssh a través de git
+    "$'\\x73sh' pi uptime",
+    "$'\\163sh' pi uptime",
+    "/usr/bin/ss? pi uptime",
+    "/usr/bin/s[s]h pi uptime",
+    "/usr/bin/ss[h] pi uptime",
+    "/usr/bin/s*h pi uptime",
+    "cat ~/.s?h/id_ed25519",
+    "cat /home/pacc/.s[s]h/config",
+    "GIT_SSH_COMMAND='nc pi 22' git fetch",
+    "git -c core.sshCommand=x fetch",
+    "GIT_SSH=/tmp/x git fetch",
 ]
+
+
+def _programas():
+    sys.path.insert(0, str(GATE.parent))
+    try:
+        import pi_gate
+        return pi_gate.PROGRAMAS_REMOTOS
+    finally:
+        sys.path.pop(0)
+
+
+@pytest.mark.parametrize("programa", _programas())
+def test_cada_programa_remoto_se_bloquea(programa):
+    assert correr("Bash", None, command=f"{programa} pi uptime")[0] == 2
+    assert correr("Bash", "general-purpose", command=f"/usr/bin/{programa} --version")[0] == 2
+
+
+@pytest.mark.parametrize("tool", ["Monitor", "PowerShell", "mcp__otro__run"])
+def test_otras_herramientas_con_command(tool):
+    assert correr(tool, None, command="ssh pi uptime")[0] == 2
+    assert correr(tool, None, command="git status")[0] == 0
+
+
+def test_glob_de_claves():
+    assert correr("Glob", None, pattern="/home/pacc/.s?h/*")[0] == 2
+    assert correr("Glob", None, pattern="**/*.py")[0] == 0
+    assert correr("Grep", None, pattern="ss?h", path="scripts")[0] == 0  # regex de Grep, no comodín
 
 
 @pytest.mark.parametrize("agente", [None, "general-purpose", "Explore", "explorer", "tester", "pr-reviewer"])
@@ -105,6 +144,12 @@ def test_pi_operator_pasa_el_gate(comando):
     "python scripts/sync_bronze.py",
     "docker ps",
     "cat <<'EOF' > notas.md\nEl acceso a la Pi lo gestiona pi-operator.\nEOF",
+    # comodines que no apuntan a un programa remoto
+    "git add tests/*",
+    "ls *.py scrapper/src/*",
+    "rm -rf build/*",
+    "ls scraps/2026-??-*.csv",
+    "pytest -q tests -k 'dedup and not s3'",
 ])
 def test_comandos_normales_no_se_bloquean(comando):
     assert correr("Bash", None, command=comando)[0] == 0

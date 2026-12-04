@@ -17,6 +17,7 @@ Es una barrera contra usos accidentales, no un sandbox: quien pueda ejecutar có
 arbitrario (python con socket, pytest, ${x}h, $PROG...) puede abrir una conexión por su cuenta.
 Salida: exit 0 = permitido; exit 2 = bloqueado (motivo por stderr).
 """
+import fnmatch
 import json
 import re
 import sys
@@ -33,29 +34,58 @@ ACCESO_REMOTO = re.compile(
     r"(?<![\w.-])(" + "|".join(map(re.escape, sorted(PROGRAMAS_REMOTOS, key=len, reverse=True))) + r")(?![\w.-])"
 )
 DIRECTORIO_SSH = re.compile(r"(^|[^\w])\.ssh(?![\w-])")
+# Configuración de git que cambia el programa ssh que usa (GIT_SSH, GIT_SSH_COMMAND, core.sshCommand).
+SSH_DE_GIT = re.compile(r"GIT_SSH|sshCommand", re.I)
+# $'\163sh' o $'\x73sh': comillas ANSI-C, que escriben cualquier palabra con códigos.
+COMILLAS_ANSI_C = "$'"
+# Una palabra con comodines que el shell podría expandir a un programa remoto (/usr/bin/s[s]h, ~/.s?h).
+COMODINES = re.compile(r"[*?\[]")
+SEPARADORES = re.compile(r"[\s/;&|()<>=:`$]+")
+
+MOTIVO_REMOTO = ("el acceso a la Raspberry Pi (ssh/scp/rsync...) está reservado al subagente "
+                 "pi-operator; delega en él la consulta. Si solo mencionas ssh en un texto "
+                 "(mensaje de commit, descripción de PR), pásalo desde un fichero")
+MOTIVO_CLAVES = "~/.ssh contiene las claves de la Pi y no se toca"
 
 
 def _normalizar(cmd):
     return cmd.replace('"', "").replace("'", "").replace("\\", "")
 
 
+def _comodin_remoto(texto):
+    """True si alguna palabra con comodines podría expandirse a un programa remoto o a .ssh."""
+    for palabra in SEPARADORES.split(texto):
+        # Un comodín suelto (*, tests/*) no apunta a nada concreto: se exigen 2 caracteres literales.
+        literales = re.sub(r"[*?\[\]!^-]", "", palabra)
+        if COMODINES.search(palabra) and len(literales) >= 2 and any(fnmatch.fnmatchcase(p, palabra) for p in PROGRAMAS_REMOTOS + (".ssh",)):
+            return True
+    return False
+
+
+def _motivo_comando(original):
+    if COMILLAS_ANSI_C in original:
+        return "no se admiten comillas ANSI-C ($'...'): pueden escribir 'ssh' con códigos. " + MOTIVO_REMOTO
+    cmd = _normalizar(original)
+    if ACCESO_REMOTO.search(cmd) or SSH_DE_GIT.search(cmd) or _comodin_remoto(cmd):
+        return MOTIVO_REMOTO
+    if DIRECTORIO_SSH.search(cmd):
+        return MOTIVO_CLAVES
+    return None
+
+
 def motivo_bloqueo(evento):
     if evento.get("agent_type") == AGENTE_PI:
         return None
-    herramienta = evento.get("tool_name", "")
     entrada = evento.get("tool_input") or {}
-    if herramienta == "Bash":
-        cmd = _normalizar(entrada.get("command", ""))
-        if ACCESO_REMOTO.search(cmd):
-            return ("el acceso a la Raspberry Pi (ssh/scp/rsync...) está reservado al subagente "
-                    "pi-operator; delega en él la consulta. Si solo mencionas ssh en un texto "
-                    "(mensaje de commit, descripción de PR), pásalo desde un fichero")
-        if DIRECTORIO_SSH.search(cmd):
-            return "~/.ssh contiene las claves de la Pi y no se toca"
-        return None
+    # Cualquier herramienta que ejecute un comando (Bash, Monitor, PowerShell...) se trata igual.
+    if isinstance(entrada.get("command"), str):
+        return _motivo_comando(entrada["command"])
     rutas = [str(entrada.get(k, "")) for k in ("file_path", "path", "pattern", "notebook_path")]
     if any(DIRECTORIO_SSH.search(r) for r in rutas):
-        return "~/.ssh contiene las claves de la Pi y no se toca"
+        return MOTIVO_CLAVES
+    # Read y Grep no expanden comodines en la ruta; Glob sí.
+    if evento.get("tool_name") == "Glob" and any(_comodin_remoto(r) for r in rutas):
+        return MOTIVO_CLAVES
     return None
 
 
