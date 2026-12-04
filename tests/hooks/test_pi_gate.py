@@ -49,6 +49,28 @@ REMOTOS = [
     "true || ssh pi uptime",
     "ssh-keygen -y -f id",
     "ssh pi 'uptime",  # comillas sin cerrar: regla amplia
+    # huecos de la segunda revisión del PR #9
+    "sudo -u root ssh pi uptime",
+    "timeout 5s ssh pi uptime",
+    "timeout -k 5 10 ssh pi uptime",
+    "nice -n +5 ssh pi uptime",
+    "xargs -I {} ssh {} uptime",
+    'eval "ssh pi uptime"',
+    "eval ssh pi uptime",
+    'bash -lc "ssh pi uptime"',
+    "bash -e -x -c 'ssh pi uptime'",
+    'bash <<< "ssh pi uptime"',
+    "bash -c 'sudo -u root ssh pi uptime'",
+    "bash -c \"eval 'ssh pi uptime'\"",
+    "sudo bash -c \"sh -c 'ssh pi uptime'\"",
+    "echo a\nssh pi uptime",
+    "bash <<EOF\nssh pi uptime\nEOF",
+    "bash <<'EOF'\necho hola\nsudo -u root ssh pi uptime\nEOF",
+    "bash <<'EOF'\necho `ssh pi uptime`\nEOF",
+    "cat <<EOF\n$(ssh pi uptime)\nEOF",
+    # palabra suelta fuera de comillas, aunque no sea el primer programa
+    "echo ssh pi uptime",
+    "git log --grep ssh",
 ]
 
 
@@ -73,13 +95,29 @@ def test_pi_operator_pasa_el_gate(comando):
     "docker ps",
     # el texto menciona ssh, pero el programa que se ejecuta es otro
     'git commit -m "pi-operator: solo ssh pi con comandos de lectura"',
-    "git log --grep ssh",
-    "grep -c 'ssh pi uptime' fichero.log",
-    "echo ssh pi uptime",
+    'git commit -m "no uses ssh; delega en pi-operator"',
+    'git commit -m "it\'s about ssh"',
     'gh pr create --title "acceso ssh a la Pi" --body-file pr.md',
+    "grep -rn 'PROGRAMAS_REMOTOS = ' .claude/hooks",
+    # heredoc de un mensaje de commit que menciona ssh a mitad de línea, con ; | y comillas invertidas
+    "git commit -q -F - <<'EOF'\nclaude: pi-operator único con `ssh pi`; el resto | bloqueado\n\n"
+    "- Hook global: bloquea ssh/scp/rsync y ~ssh a los demás.\n- Don't panic: it's fine.\nEOF",
+    "cat > notas.md <<EOF\nEl acceso por ssh está reservado a pi-operator.\nEOF",
+    # comillas anidadas en prosa: literales
+    "python3 - x <<'EOF'\ns = s.replace('a', \"usa 'ssh pi uptime' o (`bash -lc \\\"ssh …\\\"`)\")\nEOF",
+    'git commit -m "evita \'ssh pi uptime\' desde la sesión principal"',
 ])
 def test_comandos_normales_no_se_bloquean(comando):
     assert correr("Bash", None, command=comando)[0] == 0
+
+
+@pytest.mark.parametrize("comando", [
+    "grep -c 'ssh pi uptime' fichero.log",
+    'git commit -m "ssh pi: arreglo"',
+])
+def test_falsos_positivos_aceptados(comando):
+    """Texto entre comillas que empieza como un comando remoto: se bloquea (limitación documentada)."""
+    assert correr("Bash", None, command=comando)[0] == 2
 
 
 @pytest.mark.parametrize("tool,entrada", [
