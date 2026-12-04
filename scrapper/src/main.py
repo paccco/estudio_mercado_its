@@ -102,8 +102,8 @@ def limpiar_duplicados(ruta_final: Path) -> None:
         df = pd.read_csv(ruta_final)
         total_inicial = len(df)
 
-        df.drop_duplicates(subset=["job_url"], inplace=True)
-        df.drop_duplicates(subset=["title", "company", "location"], keep="first", inplace=True)
+        df = df.drop_duplicates(subset=["job_url"])
+        df = df.drop_duplicates(subset=["title", "company", "location"], keep="first")
 
         df.to_csv(ruta_final, index=False, encoding="utf-8")
         logger.info("Deduplicación lista: %d -> %d registros únicos.", total_inicial, len(df))
