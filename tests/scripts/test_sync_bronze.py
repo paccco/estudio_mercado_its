@@ -18,7 +18,7 @@ spec.loader.exec_module(sb)
 
 VALID = {
     "ENV": "dev",
-    "S3_BUCKET": "bucket-dev",
+    "S3_BUCKET": "pipeline-scrapping-linkedin-dev",
     "MOTHERDUCK_TOKEN": "tok",
     "MOTHERDUCK_DB": "db_dev",
     "AWS_ACCESS_KEY_ID": "AKIAFAKE",
@@ -86,11 +86,54 @@ def test_env_invalido(bad, mocks, monkeypatch):
     client.assert_not_called()
 
 
-@pytest.mark.parametrize("env", ["dev", " DEV ", "prod", " Prod "])
-def test_validos_llegan_a_conectar(env, mocks, monkeypatch):
+@pytest.mark.parametrize("env,bucket,db", [
+    ("dev", "pipeline-scrapping-linkedin-dev", "db_dev"),
+    (" DEV ", "pipeline-scrapping-linkedin-dev", "db_dev"),
+    ("prod", "pipeline-scrapping-linkedin", "db_prod"),
+    (" Prod ", "pipeline-scrapping-linkedin", "db_prod"),
+])
+def test_validos_llegan_a_conectar(env, bucket, db, mocks, monkeypatch):
     connect, _ = mocks
-    set_env(monkeypatch, ENV=env, MOTHERDUCK_DB="db_x")
+    set_env(monkeypatch, ENV=env, S3_BUCKET=bucket, MOTHERDUCK_DB=db)
     with pytest.raises(Sentinel):
         sb.run_sync()
     connect.assert_called_once()
-    assert connect.call_args.args[0].startswith("md:db_x")
+    assert connect.call_args.args[0].startswith(f"md:{db}")
+
+
+@pytest.mark.parametrize("env,bucket,db,culpable", [
+    # ENV=dev apuntando a recursos de prod: el caso que más importa evitar
+    ("dev", "pipeline-scrapping-linkedin-dev", "db_prod", "MOTHERDUCK_DB"),
+    ("dev", "pipeline-scrapping-linkedin", "db_dev", "S3_BUCKET"),
+    # ENV=prod apuntando a recursos de dev
+    ("prod", "pipeline-scrapping-linkedin", "db_dev", "MOTHERDUCK_DB"),
+    ("prod", "pipeline-scrapping-linkedin-dev", "db_prod", "S3_BUCKET"),
+    # Nombres que no son db_<ENV>
+    ("dev", "pipeline-scrapping-linkedin-dev", "db_prod_backup", "MOTHERDUCK_DB"),
+    ("prod", "pipeline-scrapping-linkedin", "db_x", "MOTHERDUCK_DB"),
+])
+def test_entornos_mezclados_no_conectan(env, bucket, db, culpable, mocks, monkeypatch, capsys):
+    connect, client = mocks
+    set_env(monkeypatch, ENV=env, S3_BUCKET=bucket, MOTHERDUCK_DB=db)
+    with pytest.raises(SystemExit) as e:
+        sb.run_sync()
+    assert e.value.code == 1
+    assert culpable in capsys.readouterr().out
+    connect.assert_not_called()
+    client.assert_not_called()
+
+
+def test_todo_mezclado_informa_de_ambos(mocks, monkeypatch, capsys):
+    connect, _ = mocks
+    set_env(monkeypatch, ENV="dev", S3_BUCKET="pipeline-scrapping-linkedin", MOTHERDUCK_DB="db_prod")
+    with pytest.raises(SystemExit):
+        sb.run_sync()
+    out = capsys.readouterr().out
+    assert "MOTHERDUCK_DB" in out and "S3_BUCKET" in out
+    connect.assert_not_called()
+
+
+def test_combinaciones_del_workflow_son_coherentes():
+    # Las mismas que deriva motherduck_sync.yml de TARGET_ENV
+    assert sb.check_env_consistency("prod", "pipeline-scrapping-linkedin", "db_prod") == []
+    assert sb.check_env_consistency("dev", "pipeline-scrapping-linkedin-dev", "db_dev") == []

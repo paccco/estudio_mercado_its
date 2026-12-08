@@ -72,7 +72,7 @@ Limitación conocida: el smoke test corre sobre la imagen compilada para el runn
 | Fallo si falta el CSV de ayer | No | Sí |
 | Credenciales | Secrets `*_DEV` | Secrets `*_PROD` |
 
-`APP_ENV` es obligatoria: el scraper termina con error si no vale `dev` o `prod`, lo que evita escribir en un entorno por defecto.
+`APP_ENV` es obligatoria: el scraper termina con error si no vale `dev` o `prod`, lo que evita escribir en un entorno por defecto. La sincronización aplica lo mismo a `ENV`, y además comprueba que `MOTHERDUCK_DB` y `S3_BUCKET` sean del mismo entorno. Así, `ENV=dev` no puede escribir en `db_prod`.
 
 Los nombres de los buckets de AWS aparecen en `scrapper/src/main.py` y `.github/workflows/motherduck_sync.yml`, porque son configuración y no secretos. Las credenciales de cada entorno se guardan como secrets de GitHub, fuera del repositorio.
 
@@ -120,9 +120,9 @@ Requiere Python 3.11 o Docker, y credenciales propias de AWS y MotherDuck. El sc
 | `AWS_DEFAULT_REGION` | Obligatoria | | | Región para boto3 |
 | `AWS_REGION` | | Obligatoria | | Región del bucket |
 | `ENV` | | Obligatoria | | `dev` o `prod` |
-| `S3_BUCKET` | | Obligatoria | | Bucket de origen |
+| `S3_BUCKET` | | Obligatoria | | Bucket de origen. Termina en `-dev` si y solo si `ENV=dev` |
 | `MOTHERDUCK_TOKEN` | | Obligatoria | Obligatoria | En el backup, secret `MOTHERDUCK_TOKEN_PROD` |
-| `MOTHERDUCK_DB` | | Obligatoria | | Base de destino. En el workflow, `db_dev` o `db_prod` |
+| `MOTHERDUCK_DB` | | Obligatoria | | Base de destino. Debe ser `db_<ENV>` |
 | `SOURCE_DB` | | | Obligatoria | Base de origen. En el workflow, `db_prod` |
 | `BACKUP_DB` | | | Obligatoria | Base de destino. Termina en `_backup`. En el workflow, `db_prod_backup` |
 
