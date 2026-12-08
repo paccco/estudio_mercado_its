@@ -37,9 +37,9 @@ jobs:
         with:
           python-version: '3.11'
 
-      # Misma versión que fija scripts/requirements.txt
-      - name: Install duckdb
-        run: pip install duckdb==1.5.5
+      # Mismo requirements que el sync: la versión de duckdb se fija en un solo sitio
+      - name: Install dependencies
+        run: pip install -r scripts/requirements.txt
 
       # Determina el target: si es schedule -> prod; si es manual -> inputs.environment
       - name: Set target environment
