@@ -6,6 +6,7 @@ on:
     paths:
       - "scrapper/**"
       - ".github/workflows/ci-cd-scrapper.yml"
+  workflow_dispatch:
 
 env:
   REGISTRY: ghcr.io
@@ -104,9 +105,12 @@ jobs:
           # Elimina las imágenes huérfanas (versiones anteriores que han perdido el tag)
           docker image prune -f
 
-      # --- FLUJO RAMA DEV: Ejecutar prueba inmediata ---
-      - name: "[DEV] Ejecutar scraping de prueba inmediata"
-        if: github.ref == 'refs/heads/dev'
+      # --- FLUJO RAMA DEV: scraping real solo bajo demanda ---
+      # En push a dev solo se publica y descarga la imagen. El scraping completo
+      # (escribe en el bucket dev y tarda ~30 min en la Pi) se lanza a mano:
+      #   gh workflow run ci-cd-scrapper.yml --ref dev
+      - name: "[DEV] Ejecutar scraping de prueba (solo manual)"
+        if: github.ref == 'refs/heads/dev' && github.event_name == 'workflow_dispatch'
         run: |
           docker run --rm \
             -e APP_ENV=dev \

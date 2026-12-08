@@ -1,0 +1,60 @@
+name: Backup MotherDuck (db_<env> -> db_<env>_backup)
+
+on:
+  # 1. Ejecución periódica -> siempre PROD.
+  # Domingo 02:00 UTC (03:00/04:00 en España). El sync de bronze corre a diario
+  # a las 04:00 UTC: dejamos 2 h de margen para no solaparnos ni leer a medias.
+  schedule:
+    - cron: '0 2 * * 0'
+
+  # 2. Ejecución manual: dev por defecto, prod si se elige explícitamente.
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Selecciona el entorno de ejecución'
+        required: true
+        default: 'dev'
+        type: choice
+        options:
+          - dev
+          - prod
+
+# Nunca dos backups a la vez; si hay uno en curso, el nuevo espera (no lo cancela).
+concurrency:
+  group: backup-motherduck
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      # Mismo requirements que el sync: la versión de duckdb se fija en un solo sitio
+      - name: Install dependencies
+        run: pip install -r scripts/requirements.txt
+
+      # Determina el target: si es schedule -> prod; si es manual -> inputs.environment
+      - name: Set target environment
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            echo "TARGET_ENV=prod" >> "$GITHUB_ENV"
+          else
+            echo "TARGET_ENV=${{ inputs.environment }}" >> "$GITHUB_ENV"
+          fi
+
+      - name: Backup and verify
+        env:
+          MOTHERDUCK_TOKEN: ${{ env.TARGET_ENV == 'prod' && secrets.MOTHERDUCK_TOKEN_PROD || secrets.MOTHERDUCK_TOKEN_DEV }}
+          SOURCE_DB: ${{ env.TARGET_ENV == 'prod' && 'db_prod' || 'db_dev' }}
+          BACKUP_DB: ${{ env.TARGET_ENV == 'prod' && 'db_prod_backup' || 'db_dev_backup' }}
+        run: |
+          echo "Ejecutando backup en entorno: $TARGET_ENV ($SOURCE_DB -> $BACKUP_DB)"
+          python scripts/backup_motherduck.py

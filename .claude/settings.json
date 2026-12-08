@@ -1,0 +1,45 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(ssh pi docker ps)",
+      "Bash(ssh pi docker ps -a)",
+      "Bash(ssh pi docker images)",
+      "Bash(ssh pi crontab -l)",
+      "Bash(ssh pi free -h)",
+      "Bash(ssh pi df -h)",
+      "Bash(ssh pi df -h /)",
+      "Bash(ssh pi uptime)",
+      "Bash(ssh pi vcgencmd measure_temp)"
+    ],
+    "deny": [
+      "Bash(ssh pi sudo:*)",
+      "Bash(ssh pi rm:*)",
+      "Bash(ssh pi crontab -e:*)",
+      "Bash(ssh pi crontab -r:*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/pi_gate.py\""
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/pr_review_trigger.py\""
+          }
+        ]
+      }
+    ]
+  }
+}
