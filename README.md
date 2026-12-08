@@ -25,7 +25,7 @@ flowchart LR
 - **Extracción:** un crontab en la Pi lanza el contenedor. Busca 6 perfiles en 6 ubicaciones (5 ciudades y remoto), limitado a ofertas de las últimas 24 horas.
 - **Limpieza:** cada CSV se deduplica por `job_url` y por `title` + `company` + `location`.
 - **Respaldo:** comprueba el acceso a S3 antes de empezar a scrapear y, al terminar, sube el CSV a una ruta particionada por año y mes.
-- **Carga:** un workflow programado a las 04:00 UTC detecta en `raw/` los ficheros no cargados y los inserta en la capa bronze.
+- **Carga:** un workflow programado a las 04:00 UTC detecta en `raw/` los ficheros no cargados y los inserta en la capa bronze. Además de los CSV diarios, admite ficheros mensuales `raw/year=YYYY/month_N.csv`: es el formato de los datos históricos que se subieron al migrar el proyecto desde la Pi.
 - **Trazabilidad:** cada fila incluye `extraction_date`, `source_file` e `ingested_at`.
 - **Backup:** cada domingo, un workflow clona `db_prod` en `db_prod_backup` sin copiar datos (zero-copy clone) con `COPY FROM DATABASE ... (OVERWRITE)`. Después compara el número de filas tabla a tabla y falla si alguna no coincide.
 
@@ -102,7 +102,7 @@ Los nombres de los buckets de AWS aparecen en `scrapper/src/main.py` y `.github/
 └── tests/
     ├── hooks/                # Tests de los hooks de .claude/
     ├── scrapper/             # Tests del scraper
-    └── scripts/              # Tests del backup
+    └── scripts/              # Tests del backup y de la validación del sync
 ```
 
 ## Cómo ejecutarlo
@@ -119,10 +119,10 @@ Requiere Python 3.11 o Docker, y credenciales propias de AWS y MotherDuck. El sc
 | `AWS_SECRET_ACCESS_KEY` | Obligatoria | Obligatoria | | |
 | `AWS_DEFAULT_REGION` | Obligatoria | | | Región para boto3 |
 | `AWS_REGION` | | Obligatoria | | Región del bucket |
-| `ENV` | | Recomendada | | Si falta, se usa `prod` |
+| `ENV` | | Obligatoria | | `dev` o `prod` |
 | `S3_BUCKET` | | Obligatoria | | Bucket de origen |
 | `MOTHERDUCK_TOKEN` | | Obligatoria | Obligatoria | En el backup, secret `MOTHERDUCK_TOKEN_PROD` |
-| `MOTHERDUCK_DB` | | Opcional | | Por defecto, `db_<ENV>` |
+| `MOTHERDUCK_DB` | | Obligatoria | | `db_dev` o `db_prod` |
 | `SOURCE_DB` | | | Obligatoria | Base de origen. En el workflow, `db_prod` |
 | `BACKUP_DB` | | | Obligatoria | Base de destino. Termina en `_backup`. En el workflow, `db_prod_backup` |
 
@@ -160,7 +160,7 @@ docker run --rm --env-file .env -v "$PWD/scraps:/app/scraps" scrapper
 Los tests no usan red ni credenciales: `jobspy`, la subida a S3 y la conexión a MotherDuck se sustituyen por mocks.
 
 - **`tests/scrapper/`:** deduplicación del CSV en `main.py` y ausencia de avisos de deprecación de pandas.
-- **`tests/scripts/`:** `backup_motherduck.py`. La verificación de filas se prueba contra DuckDB local; la copia y `main()`, con la conexión mockeada, porque `COPY FROM DATABASE (OVERWRITE)` solo existe en MotherDuck. También cubre la guarda de nombres.
+- **`tests/scripts/`:** `backup_motherduck.py`. La verificación de filas se prueba contra DuckDB local; la copia y `main()`, con la conexión mockeada, porque `COPY FROM DATABASE (OVERWRITE)` solo existe en MotherDuck. También cubre la guarda de nombres. De `sync_bronze.py` solo se prueba la validación de variables de entorno.
 - **`tests/hooks/`:** los hooks de `.claude/hooks/`, lanzados como lo haría Claude Code (JSON por stdin).
 
 ```bash
@@ -169,7 +169,7 @@ venv/bin/pip install -q -r scrapper/requirements.txt -r scripts/requirements.txt
 venv/bin/pytest -q tests
 ```
 
-`sync_bronze.py` no tiene tests todavía.
+La carga de `sync_bronze.py` y su idempotencia no tienen tests todavía.
 
 ## Desarrollo con Claude Code
 
