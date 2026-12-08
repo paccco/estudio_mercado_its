@@ -46,7 +46,7 @@ pip install -r scripts/requirements.txt
 ENV=dev S3_BUCKET=pipeline-scrapping-linkedin-dev MOTHERDUCK_DB=db_dev python scripts/sync_bronze.py
 
 # Tests (incluye tests/hooks/, que cubren los hooks de .claude/)
-python3 -m venv venv && venv/bin/pip install -q pytest
+python3 -m venv venv && venv/bin/pip install -q -r scrapper/requirements.txt -r scripts/requirements.txt pytest
 venv/bin/pytest -q tests
 ```
 
