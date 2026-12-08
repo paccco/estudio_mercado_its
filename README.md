@@ -122,7 +122,7 @@ Requiere Python 3.11 o Docker, y credenciales propias de AWS y MotherDuck. El sc
 | `ENV` | | Obligatoria | | `dev` o `prod` |
 | `S3_BUCKET` | | Obligatoria | | Bucket de origen |
 | `MOTHERDUCK_TOKEN` | | Obligatoria | Obligatoria | En el backup, secret `MOTHERDUCK_TOKEN_PROD` |
-| `MOTHERDUCK_DB` | | Obligatoria | | `db_dev` o `db_prod` |
+| `MOTHERDUCK_DB` | | Obligatoria | | Base de destino. En el workflow, `db_dev` o `db_prod` |
 | `SOURCE_DB` | | | Obligatoria | Base de origen. En el workflow, `db_prod` |
 | `BACKUP_DB` | | | Obligatoria | Base de destino. Termina en `_backup`. En el workflow, `db_prod_backup` |
 
