@@ -10,7 +10,7 @@ El README tiene la arquitectura completa; esto es lo que hace falta para tocar e
 | `scrapper/src/main.py` | Orquestador: valida `APP_ENV`, comprueba S3, lanza 6 términos × 6 ubicaciones con `jobspy.scrape_jobs`, escribe CSV incremental, deduplica y sube a `raw/year=YYYY/month=MM/` | Contenedor ARM64 en Raspberry Pi Zero 2 W (crontab) |
 | `scrapper/src/s3_uploader.py` | `verificar_conexion_s3` y `subir_a_s3` (boto3, credenciales del entorno) | Igual |
 | `scripts/sync_bronze.py` | Lista todo `raw/`, salta los `source_file` ya cargados y los inserta en `<db>.bronze.t_scrap_offers_b` con `all_varchar` + `union_by_name`. En prod falla si no hay CSV de ayer | GitHub Actions, 04:00 UTC |
-| `.github/workflows/ci-cd-scrapper.yml` | Smoke test (`TEST_MODE=1`) → build ARM64 → push a GHCR → pull en la Pi (self-hosted). En `dev` lanza además un scraping real | Push a `dev`/`main` con cambios en `scrapper/` |
+| `.github/workflows/ci-cd-scrapper.yml` | Smoke test (`TEST_MODE=1`) → build ARM64 → push a GHCR → pull en la Pi (self-hosted). El scraping real en `dev` solo se lanza a mano: `gh workflow run ci-cd-scrapper.yml --ref dev` | Push a `dev`/`main` con cambios en `scrapper/`, o a mano (`workflow_dispatch`) |
 | `.github/workflows/motherduck_sync.yml` | Ejecuta `sync_bronze.py` (schedule = prod, manual = dev o prod) | GitHub Actions |
 
 Flujo de ramas: `feature/*` o `fix/*` → `dev` → `main`. `main` = prod.
@@ -43,10 +43,10 @@ APP_ENV=dev TEST_MODE=1 python src/main.py
 
 # Sync (necesita credenciales de dev en el entorno)
 pip install -r scripts/requirements.txt
-ENV=dev S3_BUCKET=pipeline-scrapping-linkedin-dev MOTHERDUCK_DB=db_dev python scripts/sync_bronze.py
+ENV=dev S3_BUCKET=pipeline-scrapping-linkedin-dev MOTHERDUCK_DB=db_dev AWS_REGION=eu-north-1 python scripts/sync_bronze.py
 
 # Tests (incluye tests/hooks/, que cubren los hooks de .claude/)
-python3 -m venv venv && venv/bin/pip install -q pytest
+python3 -m venv venv && venv/bin/pip install -q -r scrapper/requirements.txt -r scripts/requirements.txt pytest
 venv/bin/pytest -q tests
 ```
 

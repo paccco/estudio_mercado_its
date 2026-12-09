@@ -20,30 +20,52 @@ def check_yesterday(env, yesterday, yesterday_found):
         print(f"[ERROR] No hay ningún archivo con fecha {yesterday} en S3. ¿Falló el scrapper?")
         sys.exit(1)
 
+def check_env_consistency(env, bucket, motherduck_db):
+    """Evita mezclar entornos (p. ej. ENV=dev escribiendo en db_prod). Devuelve los errores."""
+    errors = []
+    if motherduck_db != f"db_{env}":
+        errors.append(f"MOTHERDUCK_DB={motherduck_db!r} no corresponde a ENV={env} (se esperaba 'db_{env}')")
+    if bucket.endswith("-dev") != (env == "dev"):
+        expected = "terminar en '-dev'" if env == "dev" else "no terminar en '-dev'"
+        errors.append(f"S3_BUCKET={bucket!r} no corresponde a ENV={env} (debe {expected})")
+    return errors
+
 def run_sync():
     # 1. Variables inyectadas directamente por GitHub Actions
-    env = os.environ.get("ENV", "prod").strip().lower()
+    # Sin valores por defecto: si falta algo, se falla antes de tocar S3 o MotherDuck
+    env = os.environ.get("ENV", "").strip().lower()
     bucket = os.environ.get("S3_BUCKET")
     token = os.environ.get("MOTHERDUCK_TOKEN")
     aws_key = os.environ.get("AWS_ACCESS_KEY_ID")
     aws_secret = os.environ.get("AWS_SECRET_ACCESS_KEY")
     aws_region = os.environ.get("AWS_REGION")
-    motherduck_db = os.environ.get("MOTHERDUCK_DB", f"db_{env}")
+    motherduck_db = os.environ.get("MOTHERDUCK_DB")
+
+    required_vars = {
+        "ENV": env,
+        "S3_BUCKET": bucket,
+        "MOTHERDUCK_TOKEN": token,
+        "MOTHERDUCK_DB": motherduck_db,
+        "AWS_ACCESS_KEY_ID": aws_key,
+        "AWS_SECRET_ACCESS_KEY": aws_secret,
+        "AWS_REGION": aws_region,
+    }
+    missing = [k for k, v in required_vars.items() if not (v or "").strip()]
+    if missing:
+        print(f"[ERROR] Faltan variables obligatorias: {', '.join(missing)}")
+        sys.exit(1)
+    if env not in ("dev", "prod"):
+        print(f"[ERROR] ENV inválido ({env!r}). Valores permitidos: dev, prod.")
+        sys.exit(1)
+    inconsistencies = check_env_consistency(env, bucket, motherduck_db)
+    if inconsistencies:
+        for msg in inconsistencies:
+            print(f"[ERROR] {msg}")
+        sys.exit(1)
 
     print(f"[*] Ejecutando en entorno: {env.upper()}")
     print(f"[*] Base de datos MotherDuck: {motherduck_db}")
     print(f"[*] Bucket S3 objetivo: {bucket}")
-
-    required_vars = {
-        "S3_BUCKET": bucket,
-        "MOTHERDUCK_TOKEN": token,
-        "AWS_ACCESS_KEY_ID": aws_key,
-        "AWS_SECRET_ACCESS_KEY": aws_secret
-    }
-    missing = [k for k, v in required_vars.items() if not v]
-    if missing:
-        print(f"[ERROR] Faltan variables obligatorias: {', '.join(missing)}")
-        sys.exit(1)
 
     table_name = "t_scrap_offers_b"
     full_table_path = f"{motherduck_db}.bronze.{table_name}"
