@@ -2,7 +2,11 @@
 
 Pipeline de datos que recoge a diario ofertas de empleo IT en España y las carga en un almacén analítico para estudiar la demanda del mercado.
 
-**3 fuentes** (LinkedIn, Indeed, Glassdoor) · **más de 50.000 ofertas** recogidas · **100–500 ofertas nuevas al día**
+Con estos datos se puede averiguar qué tecnologías se mencionan más, qué salarios se publican, qué empresas contratan y cuánto se republican las ofertas.
+
+**3 fuentes** (LinkedIn, Indeed, Glassdoor) · **más de 65.000 ofertas** distintas en bronze, del 1 de febrero al 29 de diciembre de 2026 · **unas 390 ofertas nuevas al día** (mediana desde octubre de 2026)
+
+No todas son de España, aunque las búsquedas lo sean: las de Indeed son todas de Estados Unidos, y también la mitad de las de Glassdoor que traen ubicación.
 
 ## Arquitectura
 
@@ -23,6 +27,8 @@ flowchart LR
 - **Respaldo:** comprueba el acceso a S3 antes de empezar a scrapear y, al terminar, sube el CSV a una ruta particionada por año y mes.
 - **Carga:** un workflow programado a las 04:00 UTC detecta en `raw/` los ficheros no cargados y los inserta en la capa bronze.
 - **Trazabilidad:** cada fila incluye `extraction_date`, `source_file` e `ingested_at`.
+
+Este repo llega hasta la capa bronze. El modelado (capas silver y gold con dbt-duckdb sobre MotherDuck) se desarrolla en un repo aparte, [modelos_mercado_it](https://github.com/paccco/modelos_mercado_it): la versión 0.4.0 está en producción, con 9 tablas en gold, y falta programar su actualización diaria. Un tercer repo, [slm_mercado_it](https://github.com/paccco/slm_mercado_it), prepara la extracción de datos del texto de las ofertas con un modelo de lenguaje pequeño. Por ahora solo tiene el evaluador para elegir modelo.
 
 ## Decisiones técnicas
 
